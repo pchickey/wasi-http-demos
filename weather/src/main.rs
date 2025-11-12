@@ -19,11 +19,7 @@
 
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
-use wstd::http::{
-    Client, IntoBody, Method, Request, Response, StatusCode, Uri,
-    body::IncomingBody,
-    server::{Finished, Responder},
-};
+use wstd::http::{Body, Client, Method, Request, Response, StatusCode, Uri};
 
 /// Be polite: user-agent tells server where these results came from, so they
 /// can easily block abuse
@@ -32,7 +28,7 @@ const USER_AGENT: &str = "Weather wasi-http demo (https://github.com/pchickey/wa
 /// Handle all requests to this server, giving either the response body or an
 /// error. Use a StatusCode in the context of the error to set error status
 /// code.
-async fn handle(req: Request<IncomingBody>) -> Result<String> {
+async fn handle(req: Request<Body>) -> Result<String> {
     // reject anything besides GET
     if req.method() != Method::GET {
         Err(anyhow!("unsupported method {}", req.method()).context(StatusCode::METHOD_NOT_ALLOWED))?
@@ -101,7 +97,7 @@ impl Default for Query {
 }
 
 /// Parse the Query from the request uri.
-fn get_query(req: &Request<IncomingBody>) -> Result<Query> {
+fn get_query(req: &Request<Body>) -> Result<Query> {
     let uri = req.uri();
     // default if query is missing, because this is a demo and nobody wants a
     // BAD_REQUEST on an empty curl.
@@ -164,7 +160,7 @@ async fn fetch_locations(query: &Query) -> Result<Vec<Location>> {
     // Request is a GET request with no body. User agent is polite to provide.
     let request = Request::get(uri)
         .header("User-Agent", USER_AGENT)
-        .body(wstd::io::empty())?;
+        .body(())?;
 
     // Make the request
     let resp = Client::new().send(request).await?;
@@ -282,7 +278,7 @@ async fn fetch_weather(location: &Location) -> Result<Weather> {
     // Make the GET request, attaching user-agent, empty body.
     let request = Request::get(uri)
         .header("User-Agent", USER_AGENT)
-        .body(wstd::io::empty())?;
+        .body(())?;
     let resp = Client::new().send(request).await?;
 
     // Bubble up error if forecast api failed
@@ -323,14 +319,14 @@ async fn fetch_weather(location: &Location) -> Result<Weather> {
 /// The wstd http server runs `handle` and then packages the success or error into
 /// the appropriate http response.
 #[wstd::http_server]
-async fn main(req: Request<IncomingBody>, responder: Responder) -> Finished {
-    let resp = match handle(req).await {
-        Ok(body) => Response::builder()
+async fn main(req: Request<Body>) -> Result<Response<Body>> {
+    match handle(req).await {
+        Ok(body) => Ok(Response::builder()
             .status(200)
             .header("Content-Type", "application/json")
-            .body(body.into_body())
-            .unwrap(),
-        Err(e) => Response::builder()
+            .body(body.into())
+            .unwrap()),
+        Err(e) => Ok(Response::builder()
             .status(
                 // If handle's Error contains a StatusCode in the context, we
                 // use it here, or default to 503 internal server error.
@@ -339,8 +335,7 @@ async fn main(req: Request<IncomingBody>, responder: Responder) -> Finished {
             )
             // Since this is a demo, use the debug representation for the
             // error body. In prod you'd perhaps log this.
-            .body(format!("{e:?}").into_body())
-            .unwrap(),
-    };
-    responder.respond(resp).await
+            .body(format!("{e:?}").into())
+            .unwrap()),
+    }
 }

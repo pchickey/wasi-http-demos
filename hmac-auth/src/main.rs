@@ -1,11 +1,7 @@
 use anyhow::{Context, Result, anyhow};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
-use wstd::http::{
-    IntoBody, Method, Request, Response, StatusCode,
-    body::IncomingBody,
-    server::{Finished, Responder},
-};
+use wstd::http::{Body, Method, Request, Response, StatusCode};
 
 /// Secret key to initialize SHA-256 HMAC. use the SECRET_KEY environment
 /// variable at build time to provide a hex value (must be even number of
@@ -20,7 +16,7 @@ fn secret_key() -> Result<Vec<u8>> {
 /// Handle an HTTP request, return the response body on success, or else an
 /// error message. Errors containing a StatusCode will be used to set response
 /// status.
-fn handle(req: Request<IncomingBody>) -> Result<String> {
+fn handle(req: Request<Body>) -> Result<String> {
     // First extract signature, with error if not present
     let signature = request_signature(&req)?;
 
@@ -47,7 +43,7 @@ fn handle(req: Request<IncomingBody>) -> Result<String> {
 
 /// Extract the request's Signature header, which should contain a hexadecimal
 /// value.
-fn request_signature(req: &Request<IncomingBody>) -> Result<Vec<u8>> {
+fn request_signature(req: &Request<Body>) -> Result<Vec<u8>> {
     let headers = req.headers();
     let signature = headers.get("signature");
     if signature.is_none() {
@@ -59,13 +55,10 @@ fn request_signature(req: &Request<IncomingBody>) -> Result<Vec<u8>> {
 /// The wstd http server runs `handle` and then packages the success or error into
 /// the appropriate http response.
 #[wstd::http_server]
-async fn main(req: Request<IncomingBody>, responder: Responder) -> Finished {
-    let resp = match handle(req) {
-        Ok(body) => Response::builder()
-            .status(200)
-            .body(body.into_body())
-            .unwrap(),
-        Err(e) => Response::builder()
+async fn main(req: Request<Body>) -> Result<Response<Body>> {
+    match handle(req) {
+        Ok(body) => Ok(Response::builder().status(200).body(body.into()).unwrap()),
+        Err(e) => Ok(Response::builder()
             .status(
                 // If handle's Error contains a StatusCode in the context, we
                 // use it here, or default to 503 internal server error.
@@ -74,8 +67,7 @@ async fn main(req: Request<IncomingBody>, responder: Responder) -> Finished {
             )
             // Since this is a demo, use the debug representation for the
             // error body. In prod you'd perhaps log this.
-            .body(format!("{e:?}").into_body())
-            .unwrap(),
-    };
-    responder.respond(resp).await
+            .body(format!("{e:?}").into())
+            .unwrap()),
+    }
 }
