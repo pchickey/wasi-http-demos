@@ -1,41 +1,34 @@
 use anyhow::{Context, Result, anyhow};
-use jaq_core::Filter;
-use jaq_json::Val;
 use std::sync::OnceLock;
-use wstd::http::{
-    IntoBody, Request, Response,
-    body::IncomingBody,
-    server::{Finished, Responder},
-};
+use wstd::http::{Body, Request, Response};
 
 #[wstd::http_server]
-async fn main(req: Request<IncomingBody>, responder: Responder) -> Finished {
-    let resp = match handle(req).await {
-        Ok(body) => Response::builder()
+async fn main(req: Request<Body>) -> Result<Response<Body>> {
+    match handle(req).await {
+        Ok(body) => Ok(Response::builder()
             .status(200)
             .header("Content-Type", "application/json")
-            .body(body.into_body())
-            .unwrap(),
-        Err(e) => Response::builder()
+            .body(body.into())
+            .unwrap()),
+        Err(e) => Ok(Response::builder()
             .status(500)
-            .body(format!("{e:?}").into_body())
-            .unwrap(),
-    };
-    responder.respond(resp).await
+            .body(format!("{e:?}").into())
+            .unwrap()),
+    }
 }
 
-async fn handle(req: Request<IncomingBody>) -> Result<String> {
+async fn handle(mut req: Request<Body>) -> Result<String> {
     let filter = get_filter();
     let inputs = jaq_core::RcIter::new(core::iter::empty());
 
-    let body = req.into_body().bytes().await?;
+    let body = req.body_mut().contents().await?;
     let mut lexer = hifijson::SliceLexer::new(&body);
-    let body_val =
-        hifijson::token::Lex::exactly_one(&mut lexer, Val::parse).context("parsing body json")?;
+    let body_val = hifijson::token::Lex::exactly_one(&mut lexer, jaq_json::Val::parse)
+        .context("parsing body json")?;
 
     let vals = filter
         .run((jaq_core::Ctx::new([], &inputs), body_val))
-        .collect::<Result<Vec<Val>, jaq_json::Error>>()
+        .collect::<Result<Vec<jaq_json::Val>, jaq_json::Error>>()
         .map_err(|es| anyhow!("filter errors {es:?}"))?;
     let val = vals
         .first()
@@ -43,7 +36,7 @@ async fn handle(req: Request<IncomingBody>) -> Result<String> {
     Ok(format!("{val}"))
 }
 
-type Filt = Filter<jaq_core::Native<Val>>;
+type Filt = jaq_core::Filter<jaq_core::Native<jaq_json::Val>>;
 pub fn get_filter() -> &'static Filt {
     fn create_filter() -> Result<Filt> {
         use jaq_core::load::{Arena, File, Loader};
