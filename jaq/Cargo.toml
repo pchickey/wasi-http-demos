@@ -8,7 +8,6 @@ anyhow.workspace = true
 component-init.workspace = true
 hifijson = "*"
 jaq-core = "2.2.0"
-jaq-json = { version = "1.1.2", features = ["serde_json"] }
+jaq-json = "1.1.2"
 jaq-std = "2.1.1"
-serde_json.workspace = true
 wstd.workspace = true

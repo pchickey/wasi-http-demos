@@ -22,7 +22,7 @@ async fn handle(mut req: Request<Body>) -> Result<String> {
     let inputs = jaq_core::RcIter::new(core::iter::empty());
 
     let body = req.body_mut().contents().await?;
-    let mut lexer = hifijson::SliceLexer::new(&body);
+    let mut lexer = hifijson::SliceLexer::new(body);
     let body_val = hifijson::token::Lex::exactly_one(&mut lexer, jaq_json::Val::parse)
         .context("parsing body json")?;
 

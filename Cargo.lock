@@ -503,7 +503,6 @@ dependencies = [
  "jaq-core",
  "jaq-json",
  "jaq-std",
- "serde_json",
  "wstd",
 ]
 
@@ -518,7 +517,6 @@ dependencies = [
  "indexmap",
  "jaq-core",
  "jaq-std",
- "serde_json",
 ]
 
 [[package]]
