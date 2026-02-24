@@ -1,4 +1,4 @@
-use anyhow::{format_err, Context, Error, Result};
+use anyhow::{Context, Error, Result, format_err};
 use serde_json::json;
 use wstd::http::{Body, Client, Request, Response, StatusCode};
 
@@ -70,7 +70,10 @@ async fn handle(mut request: Request<Body>) -> Result<Response<Body>> {
     let resp = Response::builder()
         .status(200)
         .header("X-prompt-token-count", format!("{}", prompt_tokens.len()))
-        .header("X-response-token-count", format!("{}",response_tokens.len()))
+        .header(
+            "X-response-token-count",
+            format!("{}", response_tokens.len()),
+        )
         .header(
             "X-prompt-eval-count",
             format!("{}", llama_prompt_eval_count),
