@@ -4,6 +4,7 @@ members = [
     "hmac-auth/sign",
     "jaq",
     "weather",
+    "token-count",
 ]
 resolver = "2"
 
